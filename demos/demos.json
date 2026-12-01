@@ -850,5 +850,20 @@
     "description": "Search for an airport worldwide to fly into its indoor floor plan, then draw custom route polylines by clicking the map, reshape or smooth them, and export the drawing as downloadable data.",
     "tagsVerified": false,
     "source": "demo-generator"
+  },
+  {
+    "slug": "nhvr-bdouble-networks",
+    "title": "NHVR B-double Networks",
+    "type": "local",
+    "url": "nhvr-bdouble-networks.html",
+    "tags": [
+      "MTS",
+      "Vector Tiles API",
+      "Logistics",
+      "Data visualization"
+    ],
+    "description": "Pick a heavy-vehicle type to show the Australian NHVR B-double road networks it may use, coloured by access (approved, with conditions, restricted) with bridges and other structures, served from a single Mapbox Tiling Service tileset.",
+    "tagsVerified": false,
+    "source": "demo-generator"
   }
 ]
