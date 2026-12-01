@@ -135,8 +135,9 @@
   // Works for both structures (asset_type, road_name, access_description) and rule points such as turn restrictions
   // (title, category, subcategory, description).
   const popupHtml = (p) => {
-    const bg = BANNER[p.access_code] || '#8a929b';
-    const fg = p.access_code === 'Restricted' ? '#fff' : '#0b0f14';
+    const code = p.access_code || (!p.asset_type && p.title ? 'Restricted' : '');
+    const bg = BANNER[code] || '#8a929b';
+    const fg = code === 'Restricted' ? '#fff' : '#0b0f14';
     const desc = cleanHtml(p.access_description || p.description || '');
     const isRule = !p.asset_type && p.title;
     const ttl = isRule ? p.title : `${p.asset_type || 'Structure'}${p.road_name ? ` on ${p.road_name}` : ''}`;
@@ -144,7 +145,7 @@
       : (p.road_segment_id ? `Segment ${p.road_segment_id}` : '');
     return `<div class="ttl">${esc(ttl)}</div>` +
       (sub ? `<div class="seg">${esc(sub)}</div>` : '') +
-      `<div class="banner" style="background:${bg};color:${fg}">${esc(p.access_code || 'Unknown')}</div>` +
+      `<div class="banner" style="background:${bg};color:${fg}">${esc(code || 'Unknown')}</div>` +
       (desc ? `<div class="desc">${desc}</div>` : '');
   };
 
@@ -201,7 +202,7 @@
   };
   // Rule points (hvn_feature_points): turn restrictions, level crossings, bridge limits, speed limits, ...
   const FEATURE_KINDS = ['turn', 'rail', 'bridge', 'speed', 'other'];
-  const FEATURE_FILL = { ...ASSET_FILL, 'Unknown': '#8a929b' };
+  const FEATURE_FILL = ASSET_FILL;
   const drawFeatureGlyph = (c, kind, ink) => {
     c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 3; c.lineCap = 'round'; c.lineJoin = 'round';
     c.beginPath();
@@ -217,7 +218,7 @@
       const c = cv.getContext('2d');
       c.beginPath(); c.moveTo(20, 2); c.lineTo(38, 20); c.lineTo(20, 38); c.lineTo(2, 20); c.closePath();
       c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
-      drawFeatureGlyph(c, kind, code === 'Restricted' ? '#fff' : code === 'Unknown' ? '#fff' : GLYPH_INK[code]);
+      drawFeatureGlyph(c, kind, GLYPH_INK[code]);
       map.addImage(`nhvr-f-${kind}-${code}`, c.getImageData(0, 0, 40, 40), { pixelRatio: 2 });
     }));
   };
@@ -229,7 +230,7 @@
       ['in', 'bridge', FEATURE_TEXT], 'bridge',
       ['in', 'speed', FEATURE_TEXT], 'speed',
       'other'],
-    '-', ['coalesce', ['get', 'access_code'], 'Unknown']];
+    '-', ['coalesce', ['get', 'access_code'], 'Restricted']];  // rule points without a code are restrictions (red in the NHVR map)
 
   const addAssetIcons = () => {
     ASSET_TYPES.forEach((type) => Object.entries(ASSET_FILL).forEach(([code, color]) => {
@@ -300,7 +301,7 @@
           'icon-image': FEATURE_ICON,
           'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.1, 16, 2.8],
           'icon-allow-overlap': true,
-          'symbol-sort-key': ['match', ['get', 'access_code'], 'Restricted', 0, 'Approved with Conditions', 1, 2],
+          'symbol-sort-key': ['match', ['coalesce', ['get', 'access_code'], 'Restricted'], 'Approved with Conditions', 1, 'Approved', 2, 0],
         },
         paint: { 'icon-emissive-strength': 1 },
       });
