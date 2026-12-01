@@ -246,16 +246,14 @@
   // The tileset holds each road layer only in its own zoom range (national 0-5, overview 6-10, roads 11-16), so a
   // tile at the next zoom has to load before the new layer can draw. To avoid a blank flash, each style layer is
   // visible one zoom level beyond its tile range on both sides: Mapbox keeps the previous zoom's tiles on screen as
-  // placeholders and the old layer keeps drawing from them until the new tiles arrive. Opacity ramps over that extra
-  // level so the placeholder fades instead of popping; inside the real tile range opacity is always full.
-  const fade = (stops, scale = 1) => ['interpolate', ['linear'], ['zoom'], ...stops.flatMap(([z, v]) => [z, v * scale])];
+  // placeholders and the old layer keeps drawing from them until the new tiles arrive.
 
   // A road layer = a soft, blurred glow underneath + the bright core line, both from the same source-layer.
-  const roadLayer = (id, sourceLayer, minzoom, maxzoom, opacityStops) => {
+  const roadLayer = (id, sourceLayer, minzoom, maxzoom) => {
     const base = { type: 'line', source: 'nhvr', slot: 'middle', 'source-layer': sourceLayer, minzoom, layout: { 'line-cap': 'round', 'line-join': 'round' } };
     if (maxzoom !== undefined) base.maxzoom = maxzoom;
-    map.addLayer({ ...base, id: id + '-glow', paint: { 'line-color': ACCESS_COLOR, 'line-width': GLOW_WIDTH, 'line-blur': 5, 'line-opacity': fade(opacityStops, 0.3), 'line-emissive-strength': 1 } });
-    map.addLayer({ ...base, id, paint: { 'line-color': ACCESS_COLOR, 'line-width': LINE_WIDTH, 'line-opacity': fade(opacityStops), 'line-emissive-strength': 1 } });
+    map.addLayer({ ...base, id: id + '-glow', paint: { 'line-color': ACCESS_COLOR, 'line-width': GLOW_WIDTH, 'line-blur': 5, 'line-opacity': 0.3, 'line-emissive-strength': 1 } });
+    map.addLayer({ ...base, id, paint: { 'line-color': ACCESS_COLOR, 'line-width': LINE_WIDTH, 'line-emissive-strength': 1 } });
   };
 
   const loadMap = async () => {
@@ -282,9 +280,9 @@
     map.on('style.load', () => {
 
       map.addSource('nhvr', { type: 'vector', url: TILESET });
-      roadLayer('nhvr-national', 'roads_national', 0, 7, [[6, 1], [7, 0]]);          // tiles 0-5: simplified national view
-      roadLayer('nhvr-overview', 'roads_overview', 5, 12, [[5, 0], [6, 1], [11, 1], [12, 0]]);  // tiles 6-10
-      roadLayer('nhvr-roads', 'roads', 10, undefined, [[10, 0], [11, 1]]);          // tiles 11-16
+      roadLayer('nhvr-national', 'roads_national', 0, 7);          // tiles 0-5: simplified national view
+      roadLayer('nhvr-overview', 'roads_overview', 5, 12);  // tiles 6-10
+      roadLayer('nhvr-roads', 'roads', 10);          // tiles 11-16
       addAssetIcons();
       // like the NHVR map: sign-shaped icons coloured by access; Approved ones only appear when zoomed in
       const assetLayer = (id, codes, minzoom) => map.addLayer({
