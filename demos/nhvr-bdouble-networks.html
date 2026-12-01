@@ -243,6 +243,11 @@
     }));
   };
 
+  // The tileset holds each road layer only in its own zoom range (national 0-5, overview 6-10, roads 11-16), so a
+  // tile at the next zoom has to load before the new layer can draw. To avoid a blank flash, each style layer is
+  // visible one zoom level beyond its tile range on both sides: Mapbox keeps the previous zoom's tiles on screen as
+  // placeholders and the old layer keeps drawing from them until the new tiles arrive.
+
   // A road layer = a soft, blurred glow underneath + the bright core line, both from the same source-layer.
   const roadLayer = (id, sourceLayer, minzoom, maxzoom) => {
     const base = { type: 'line', source: 'nhvr', slot: 'middle', 'source-layer': sourceLayer, minzoom, layout: { 'line-cap': 'round', 'line-join': 'round' } };
@@ -269,15 +274,16 @@
       center: [144.96, -37.81], // Melbourne
       zoom: 7,
       minZoom: 1,
+      projection: 'mercator', // flat map instead of the globe Standard uses at low zoom
     });
     map.addControl(new mapboxgl.NavigationControl(), 'bottom-right');
 
     map.on('style.load', () => {
 
       map.addSource('nhvr', { type: 'vector', url: TILESET });
-      roadLayer('nhvr-national', 'roads_national', 0, 6);   // zoom 0-5: simplified national view
-      roadLayer('nhvr-overview', 'roads_overview', 6, 11);
-      roadLayer('nhvr-roads', 'roads', 11);
+      roadLayer('nhvr-national', 'roads_national', 0, 7);          // tiles 0-5: simplified national view
+      roadLayer('nhvr-overview', 'roads_overview', 5, 12);  // tiles 6-10
+      roadLayer('nhvr-roads', 'roads', 10);          // tiles 11-16
       addAssetIcons();
       // like the NHVR map: sign-shaped icons coloured by access; Approved ones only appear when zoomed in
       const assetLayer = (id, codes, minzoom) => map.addLayer({
