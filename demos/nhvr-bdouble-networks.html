@@ -274,6 +274,7 @@
       center: [144.96, -37.81], // Melbourne
       zoom: 7,
       minZoom: 1,
+      projection: 'mercator', // flat map instead of the globe Standard uses at low zoom
     });
     map.addControl(new mapboxgl.NavigationControl(), 'bottom-right');
 
