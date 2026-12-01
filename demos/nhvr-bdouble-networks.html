@@ -83,6 +83,7 @@
       <div><span class="swatch" style="background:#ffb020"></span>Approved with conditions</div>
       <div><span class="swatch" style="background:#ff3b4a"></span>Restricted</div>
       <div><span class="dia" style="background:#ff3b4a"></span><span class="dia" style="background:#ffb020"></span><span class="dia" style="background:#22ff88"></span>Structures (bridge, culvert, etc.): restricted/conditions from zoom 9, approved from zoom 12</div>
+      <div><span class="dia" style="background:#ff3b4a"></span>Restrictions (turns, level crossings, weight/speed limits): from zoom 10</div>
     </div>
   </div>
 </body>
@@ -131,13 +132,20 @@
 
   // Same content as the NHVR map's point panel: "<asset> on <road>", segment id, coloured access banner, conditions.
   const BANNER = { 'Approved': '#22ff88', 'Approved with Conditions': '#ffb020', 'Restricted': '#ff3b4a' };
+  // Works for both structures (asset_type, road_name, access_description) and rule points such as turn restrictions
+  // (title, category, subcategory, description).
   const popupHtml = (p) => {
-    const bg = BANNER[p.access_code] || '#8a929b';
-    const fg = p.access_code === 'Restricted' ? '#fff' : '#0b0f14';
-    const desc = p.access_description ? cleanHtml(p.access_description) : '';
-    return `<div class="ttl">${esc(p.asset_type || 'Structure')}${p.road_name ? ` on ${esc(p.road_name)}` : ''}</div>` +
-      (p.road_segment_id ? `<div class="seg">Segment ${esc(p.road_segment_id)}</div>` : '') +
-      `<div class="banner" style="background:${bg};color:${fg}">${esc(p.access_code || 'Unknown')}</div>` +
+    const code = p.access_code || (!p.asset_type && p.title ? 'Restricted' : '');
+    const bg = BANNER[code] || '#8a929b';
+    const fg = code === 'Restricted' ? '#fff' : '#0b0f14';
+    const desc = cleanHtml(p.access_description || p.description || '');
+    const isRule = !p.asset_type && p.title;
+    const ttl = isRule ? p.title : `${p.asset_type || 'Structure'}${p.road_name ? ` on ${p.road_name}` : ''}`;
+    const sub = isRule ? [p.category, p.subcategory].filter((s) => s && s !== p.title).join(' · ')
+      : (p.road_segment_id ? `Segment ${p.road_segment_id}` : '');
+    return `<div class="ttl">${esc(ttl)}</div>` +
+      (sub ? `<div class="seg">${esc(sub)}</div>` : '') +
+      `<div class="banner" style="background:${bg};color:${fg}">${esc(code || 'Unknown')}</div>` +
       (desc ? `<div class="desc">${desc}</div>` : '');
   };
 
@@ -168,6 +176,7 @@
     const assetF = (codes) => ['all', ['match', ['get', 'access_code'], codes, true, false], ...(f ? [f] : [])];
     map.setFilter('nhvr-assets', assetF(['Restricted', 'Approved with Conditions']));
     map.setFilter('nhvr-assets-approved', assetF(['Approved']));
+    map.setFilter('nhvr-features', f);
     document.getElementById('info').textContent = ids === null
       ? 'Showing every network (34).'
       : `${ids.length} network${ids.length === 1 ? '' : 's'} for this vehicle: ${ids.join(', ')}`;
@@ -191,6 +200,38 @@
     else if (type === 'Gantry') { c.moveTo(12, 28); c.lineTo(12, 14); c.lineTo(28, 14); c.lineTo(28, 28); c.stroke(); }
     else { c.arc(20, 20, 4, 0, Math.PI * 2); c.fill(); }
   };
+  // Rule points (hvn_feature_points): turn restrictions, level crossings, bridge limits, speed limits, ...
+  const FEATURE_KINDS = ['turn', 'rail', 'bridge', 'speed', 'other'];
+  const FEATURE_FILL = ASSET_FILL;
+  const drawFeatureGlyph = (c, kind, ink) => {
+    c.strokeStyle = ink; c.fillStyle = ink; c.lineWidth = 3; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath();
+    if (kind === 'turn') { c.moveTo(16, 28); c.lineTo(16, 17); c.lineTo(26, 17); c.stroke(); c.beginPath(); c.moveTo(22, 12); c.lineTo(27, 17); c.lineTo(22, 22); c.stroke(); }
+    else if (kind === 'rail') { c.moveTo(14, 14); c.lineTo(26, 26); c.moveTo(26, 14); c.lineTo(14, 26); c.stroke(); }
+    else if (kind === 'bridge') { c.moveTo(14, 14); c.quadraticCurveTo(20, 24, 14, 26); c.moveTo(26, 14); c.quadraticCurveTo(20, 24, 26, 26); c.moveTo(11, 20); c.lineTo(29, 20); c.stroke(); }
+    else if (kind === 'speed') { c.arc(20, 21, 8, Math.PI, 0); c.moveTo(20, 21); c.lineTo(25, 15); c.stroke(); }
+    else { c.moveTo(20, 12); c.lineTo(20, 22); c.stroke(); c.beginPath(); c.arc(20, 28, 1.8, 0, Math.PI * 2); c.fill(); }
+  };
+  const addFeatureIcons = () => {
+    FEATURE_KINDS.forEach((kind) => Object.entries(FEATURE_FILL).forEach(([code, color]) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 40;
+      const c = cv.getContext('2d');
+      c.beginPath(); c.moveTo(20, 2); c.lineTo(38, 20); c.lineTo(20, 38); c.lineTo(2, 20); c.closePath();
+      c.fillStyle = color; c.fill(); c.lineWidth = 2.5; c.strokeStyle = '#fff'; c.stroke();
+      drawFeatureGlyph(c, kind, GLYPH_INK[code]);
+      map.addImage(`nhvr-f-${kind}-${code}`, c.getImageData(0, 0, 40, 40), { pixelRatio: 2 });
+    }));
+  };
+  const FEATURE_TEXT = ['downcase', ['concat', ['coalesce', ['get', 'category'], ''], ' ', ['coalesce', ['get', 'subcategory'], ''], ' ', ['coalesce', ['get', 'title'], '']]];
+  const FEATURE_ICON = ['concat', 'nhvr-f-',
+    ['case',
+      ['in', 'turn', FEATURE_TEXT], 'turn',
+      ['in', 'crossing', FEATURE_TEXT], 'rail',
+      ['in', 'bridge', FEATURE_TEXT], 'bridge',
+      ['in', 'speed', FEATURE_TEXT], 'speed',
+      'other'],
+    '-', ['coalesce', ['get', 'access_code'], 'Restricted']];  // rule points without a code are restrictions (red in the NHVR map)
+
   const addAssetIcons = () => {
     ASSET_TYPES.forEach((type) => Object.entries(ASSET_FILL).forEach(([code, color]) => {
       const cv = document.createElement('canvas'); cv.width = cv.height = 40;
@@ -253,6 +294,18 @@
       assetLayer('nhvr-assets', ['Restricted', 'Approved with Conditions'], 9);
       assetLayer('nhvr-assets-approved', ['Approved'], 12);
 
+      addFeatureIcons();
+      map.addLayer({
+        id: 'nhvr-features', type: 'symbol', source: 'nhvr', slot: 'top', 'source-layer': 'features', minzoom: 10,
+        layout: {
+          'icon-image': FEATURE_ICON,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.1, 16, 2.8],
+          'icon-allow-overlap': true,
+          'symbol-sort-key': ['match', ['coalesce', ['get', 'access_code'], 'Restricted'], 'Approved with Conditions', 1, 'Approved', 2, 0],
+        },
+        paint: { 'icon-emissive-strength': 1 },
+      });
+
       applyVehicle();
       fitVehicle(false);
       updateZoomHint();
@@ -265,7 +318,7 @@
           .setHTML(popupHtml(f.properties))
           .addTo(map);
       };
-      ['nhvr-assets-approved', 'nhvr-assets'].forEach((id) => {
+      ['nhvr-assets-approved', 'nhvr-assets', 'nhvr-features'].forEach((id) => {
         map.on('click', id, click);
         map.on('mouseenter', id, () => { map.getCanvas().style.cursor = 'pointer'; });
         map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; });
